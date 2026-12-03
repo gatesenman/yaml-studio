@@ -27,10 +27,46 @@ export function yamlToJson(src: string): { json: string; error: string | null } 
   }
 }
 
+/**
+ * JSON.parse 对重复键静默取最后一个，转换后前面的值就悄悄丢了。
+ * 这里用一个最小扫描器按对象层级收集键名，发现重复时返回该键名（无重复返回 null）。
+ */
+export function findDuplicateJsonKey(text: string): string | null {
+  const stack: Array<Set<string> | null> = []
+  let i = 0
+  const n = text.length
+  while (i < n) {
+    const c = text[i]
+    if (c === '{') { stack.push(new Set()); i++; continue }
+    if (c === '[') { stack.push(null); i++; continue }
+    if (c === '}' || c === ']') { stack.pop(); i++; continue }
+    if (c === '"') {
+      let j = i + 1
+      while (j < n && text[j] !== '"') j += text[j] === '\\' ? 2 : 1
+      const raw = text.slice(i, j + 1)
+      let k = j + 1
+      while (k < n && /\s/.test(text[k])) k++
+      const top = stack[stack.length - 1]
+      if (top && text[k] === ':') {
+        let key: string
+        try { key = JSON.parse(raw) as string } catch { key = raw }
+        if (top.has(key)) return key
+        top.add(key)
+      }
+      i = j + 1
+      continue
+    }
+    i++
+  }
+  return null
+}
+
 /** Convert JSON text to YAML source. */
 export function jsonToYaml(jsonText: string): { yaml: string; error: string | null } {
   try {
     const obj = JSON.parse(jsonText)
+    const dup = findDuplicateJsonKey(jsonText)
+    if (dup !== null) return { yaml: '', error: `JSON 含重复键「${dup}」，转换会丢失先出现的值，请先去重` }
     const yaml=yamlStringify(obj, {indent:2,lineWidth:0})
     const checked=parse(yaml)
     if(checked.error)return {yaml:'',error:checked.error.message}

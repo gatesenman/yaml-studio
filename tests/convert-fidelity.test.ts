@@ -69,3 +69,21 @@ test('properties 与 JSON→YAML 同样处理，真正的布尔不受影响', ()
   assert.match(j.yaml, /^lang: "no"$/m)
   assert.match(j.yaml, /^ok: false$/m)
 })
+
+import { findDuplicateJsonKey } from '../src/lib/convert'
+
+test('JSON 重复键会被报告，而不是静默丢值', () => {
+  const r = jsonToYaml('{"a":1,"b":2,"a":3}')
+  assert.equal(r.yaml, '')
+  assert.match(r.error ?? '', /重复键「a」/)
+  assert.equal(findDuplicateJsonKey('{"x":{"k":1},"y":{"k":2},"z":[{"k":1},{"k":2}]}'), null)
+  assert.equal(findDuplicateJsonKey('{"x":{"k":1,"k":2}}'), 'k')
+  assert.equal(findDuplicateJsonKey('{"a\\"b":1,"a\\"b":2}'), 'a"b')
+})
+
+test('字符串值里的 "key": 形状不会被误判，合法 JSON 照常转换', () => {
+  assert.equal(findDuplicateJsonKey('{"a":"\\"a\\": 1","b":"\\"a\\": 2"}'), null)
+  const r = jsonToYaml('{"a":{"id":1},"b":{"id":2},"list":[{"id":1},{"id":2}]}')
+  assert.equal(r.error, null)
+  assert.deepEqual(val(r.yaml), { a: { id: 1 }, b: { id: 2 }, list: [{ id: 1 }, { id: 2 }] })
+})
