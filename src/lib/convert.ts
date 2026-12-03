@@ -43,6 +43,27 @@ function coerce(raw: string): unknown {
 }
 
 /**
+ * 解析 .env 等号右侧：带引号的值取引号内文本，引号之后只允许空白和 `# 注释`；
+ * 不带引号的值遇到空白+`#` 即视为行内注释（dotenv 约定），否则注释会被写进配置值。
+ */
+function envValue(rest: string): unknown {
+  const raw = rest.trim()
+  const q = raw[0]
+  if (q === '"' || q === "'") {
+    let end = -1
+    for (let i = 1; i < raw.length; i++) {
+      if (raw[i] === '\\' && q === '"') { i++; continue }
+      if (raw[i] === q) { end = i; break }
+    }
+    if (end < 0) throw new Error('引号未闭合，不支持多行 .env 值')
+    const tail = raw.slice(end + 1)
+    if (tail.trim() !== '' && !/^\s+#/.test(tail)) throw new Error(`引号后存在多余内容：${tail.trim()}`)
+    return raw.slice(1, end)
+  }
+  return coerce(raw.replace(/\s+#.*$/, ''))
+}
+
+/**
  * Parse `.env` style text (`KEY=VALUE`, `#` comments) into a flat object and
  * return it as YAML.
  */
@@ -56,9 +77,7 @@ export function envToYaml(text: string): string {
     if (eq < 0) throw new Error(`不支持的 .env 行：${trimmed}`)
     const key = withoutExport.slice(0, eq).trim()
     if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key) || Object.hasOwn(obj,key)) throw new Error(`无效或重复的 .env 键：${key}`)
-    const raw=withoutExport.slice(eq+1).trim()
-    if ((raw.startsWith('"') && !raw.endsWith('"')) || (raw.startsWith("'") && !raw.endsWith("'"))) throw new Error('引号未闭合，不支持多行 .env 值')
-    obj[key] = coerce(withoutExport.slice(eq + 1))
+    obj[key] = envValue(withoutExport.slice(eq + 1))
   }
   return yamlStringify(obj, { indent: 2, lineWidth: 0 })
 }

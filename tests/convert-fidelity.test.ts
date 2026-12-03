@@ -29,3 +29,19 @@ test('前导零、-0 等不可逆数字也保持字符串', () => {
   assert.equal(v.ZERO, '-0')
   assert.equal(v.BIG, '007')
 })
+
+test('.env 行内注释不进入值；引号值后可跟注释', () => {
+  const v = val(envToYaml('A=hello # note\nB="x y" # note\nC=\'p q\'\nURL=http://h/#frag\nN=42 # answer\nE=\n'))
+  assert.equal(v.A, 'hello')
+  assert.equal(v.B, 'x y')
+  assert.equal(v.C, 'p q')
+  assert.equal(v.URL, 'http://h/#frag')
+  assert.equal(v.N, 42)
+  assert.equal(v.E, '')
+})
+
+test('.env 引号值里的 # 保留，未闭合或引号后有多余内容仍报错', () => {
+  assert.equal(val(envToYaml('P="a # b"\n')).P, 'a # b')
+  assert.throws(() => envToYaml('A="oops\n'), /引号未闭合/)
+  assert.throws(() => envToYaml('A="x"y\n'), /多余内容/)
+})
