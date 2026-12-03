@@ -30,7 +30,8 @@ function coerce(raw: string): unknown {
   const t = raw.trim()
   if (t === 'true') return true
   if (t === 'false') return false
-  if (t !== '' && /^-?(?:0|[1-9]\d*)(\.\d+)?$/.test(t) && Number.isFinite(Number(t)) && (!Number.isInteger(Number(t)) || Number.isSafeInteger(Number(t)))) return Number(t)
+  // 只有“转成数字再转回文本仍与原文一致”才当数字：1.10、0.50、1.0 这类版本号/定长小数转数字会丢掉末尾的 0
+  if (t !== '' && /^-?(?:0|[1-9]\d*)(\.\d+)?$/.test(t) && Number.isFinite(Number(t)) && (!Number.isInteger(Number(t)) || Number.isSafeInteger(Number(t))) && String(Number(t)) === t) return Number(t)
   // Strip matching surrounding quotes.
   if (
     (t.startsWith('"') && t.endsWith('"')) ||
