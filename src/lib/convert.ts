@@ -133,6 +133,18 @@ export function envToYaml(text: string): string {
   return yamlStringify(obj, { indent: 2, lineWidth: 0 })
 }
 
+/** `a.b[0].c` → ['a','b',0,'c']；方括号只接受非负整数下标（Spring Boot 列表写法）。 */
+function propertyPath(key: string): Array<string | number> {
+  const out: Array<string | number> = []
+  for (const part of key.split('.')) {
+    const m = /^([^[\]]+)((?:\[\d+\])*)$/.exec(part.trim())
+    if (!m) throw new Error('properties 路径不能有空字段或非法下标')
+    out.push(m[1])
+    for (const idx of m[2].matchAll(/\[(\d+)\]/g)) out.push(Number(idx[1]))
+  }
+  return out
+}
+
 /**
  * Parse Java `.properties` text. Dotted keys (`a.b.c=1`) become nested maps,
  * `#`/`!` are comments, and `=` or `:` separates key from value.
@@ -146,17 +158,27 @@ export function propertiesToYaml(text: string): string {
     if (!m || trimmed.includes('\\')) throw new Error('仅支持普通 a.b=值 格式；不支持转义、续行或无分隔符的 properties 行')
     const key = m[1].trim()
     const value = coerce(m[2])
-    const parts = key.split('.')
-    if(parts.some(p=>!p))throw new Error('properties 路径不能有空字段')
-    let node = root
-    for (let i = 0; i < parts.length - 1; i++) {
-      const p = parts[i]
-      if (Object.hasOwn(node,p) && (typeof node[p] !== 'object' || node[p] === null)) throw new Error(`路径冲突：${key}`)
-      if (!Object.hasOwn(node,p)) node[p] = Object.create(null)
-      node = node[p] as Record<string, unknown>
+    const path = propertyPath(key)
+    let node: Record<string, unknown> | unknown[] = root
+    for (let i = 0; i < path.length; i++) {
+      const seg = path[i]
+      const last = i === path.length - 1
+      const isIdx = typeof seg === 'number'
+      if (isIdx !== Array.isArray(node)) throw new Error(`路径冲突：${key}`)
+      const slot = isIdx ? (seg as number) : (seg as string)
+      if (isIdx && (slot as number) > (node as unknown[]).length) throw new Error(`数组索引必须从 0 开始连续：${key}`)
+      const has = isIdx ? (slot as number) < (node as unknown[]).length : Object.hasOwn(node, slot)
+      const get = (): unknown => (node as Record<string | number, unknown>)[slot]
+      if (last) {
+        if (has) throw new Error(`重复或冲突的路径：${key}`)
+        ;(node as Record<string | number, unknown>)[slot] = value
+      } else {
+        const nextIsIdx = typeof path[i + 1] === 'number'
+        if (has && (typeof get() !== 'object' || get() === null)) throw new Error(`路径冲突：${key}`)
+        if (!has) (node as Record<string | number, unknown>)[slot] = nextIsIdx ? [] : Object.create(null)
+        node = get() as Record<string, unknown> | unknown[]
+      }
     }
-    if(Object.hasOwn(node,parts[parts.length-1]))throw new Error(`重复或冲突的路径：${key}`)
-    node[parts[parts.length - 1]] = value
   }
   return yamlStringify(root, { indent: 2, lineWidth: 0 })
 }

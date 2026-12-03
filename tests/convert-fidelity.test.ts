@@ -87,3 +87,21 @@ test('字符串值里的 "key": 形状不会被误判，合法 JSON 照常转换
   assert.equal(r.error, null)
   assert.deepEqual(val(r.yaml), { a: { id: 1 }, b: { id: 2 }, list: [{ id: 1 }, { id: 2 }] })
 })
+
+test('properties 的 a[0] 列表写法转成 YAML 序列（Spring Boot 风格）', () => {
+  const v = val(propertiesToYaml('app.servers[0].host=a.example\napp.servers[0].port=80\napp.servers[1].host=b.example\napp.tags[0]=x\napp.tags[1]=y\n'))
+  assert.deepEqual(v, { app: { servers: [{ host: 'a.example', port: 80 }, { host: 'b.example' }], tags: ['x', 'y'] } })
+})
+
+test('properties 列表：索引不连续、与映射冲突、重复下标都报错', () => {
+  assert.throws(() => propertiesToYaml('a[1]=x\n'), /连续/)
+  assert.throws(() => propertiesToYaml('a[0]=x\na.b=1\n'), /冲突/)
+  assert.throws(() => propertiesToYaml('a[0]=x\na[0]=y\n'), /重复/)
+  assert.throws(() => propertiesToYaml('a[x]=1\n'), /非法下标/)
+  assert.throws(() => propertiesToYaml('a..b=1\n'), /空字段|非法下标/)
+})
+
+test('普通点号键行为不变', () => {
+  assert.deepEqual(val(propertiesToYaml('a.b.c=1\na.b.d=two\n')), { a: { b: { c: 1, d: 'two' } } })
+  assert.throws(() => propertiesToYaml('a=1\na.b=2\n'), /冲突/)
+})
