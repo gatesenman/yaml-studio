@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { envToYaml, propertiesToYaml } from '../src/lib/convert'
+import { envToYaml, propertiesToYaml, jsonToYaml } from '../src/lib/convert'
 import { parse } from '../src/lib/yaml'
 
 const val = (y: string) => parse(y).value as Record<string, unknown>
@@ -44,4 +44,28 @@ test('.env 引号值里的 # 保留，未闭合或引号后有多余内容仍报
   assert.equal(val(envToYaml('P="a # b"\n')).P, 'a # b')
   assert.throws(() => envToYaml('A="oops\n'), /引号未闭合/)
   assert.throws(() => envToYaml('A="x"y\n'), /多余内容/)
+})
+
+test('yes/no/on/off 字符串输出时加引号，避免被 YAML 1.1 解析器读成布尔', () => {
+  const y = envToYaml('COUNTRY=NO\nA=yes\nB=on\nC=off\nD=y\nE=maybe\nF=true\n')
+  assert.match(y, /^COUNTRY: "NO"$/m)
+  assert.match(y, /^A: "yes"$/m)
+  assert.match(y, /^B: "on"$/m)
+  assert.match(y, /^C: "off"$/m)
+  assert.match(y, /^D: "y"$/m)
+  assert.match(y, /^E: maybe$/m)
+  assert.match(y, /^F: true$/m)
+  const v = val(y)
+  assert.equal(v.COUNTRY, 'NO')
+  assert.equal(v.F, true)
+})
+
+test('properties 与 JSON→YAML 同样处理，真正的布尔不受影响', () => {
+  const p = propertiesToYaml('feature.enabled=true\nfeature.mode=off\n')
+  assert.match(p, /enabled: true/)
+  assert.match(p, /mode: "off"/)
+  const j = jsonToYaml('{"lang":"no","ok":false,"n":1}')
+  assert.equal(j.error, null)
+  assert.match(j.yaml, /^lang: "no"$/m)
+  assert.match(j.yaml, /^ok: false$/m)
 })

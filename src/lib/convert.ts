@@ -1,6 +1,21 @@
-import { stringify as yamlStringify } from 'yaml'
+import { Document, visit, type Scalar } from 'yaml'
 import { parse } from './yaml'
 
+const YAML11_BOOL = /^(?:y|n|yes|no|on|off)$/i
+
+/**
+ * 序列化为 YAML。字符串 yes/no/on/off/y/n 在 YAML 1.2 里是普通文本，但 PyYAML、Docker Compose、
+ * Ansible 等 1.1 解析器会把它们读成布尔（著名的 "NO" → false 问题），所以这些字符串一律加双引号。
+ */
+function yamlStringify(value: unknown, opts: { indent: number; lineWidth: number }): string {
+  const doc = new Document(value)
+  visit(doc, {
+    Scalar(_key, node: Scalar) {
+      if (typeof node.value === 'string' && YAML11_BOOL.test(node.value)) node.type = 'QUOTE_DOUBLE'
+    },
+  })
+  return doc.toString(opts)
+}
 /** Convert YAML source text to pretty-printed JSON. */
 export function yamlToJson(src: string): { json: string; error: string | null } {
   const { value, error } = parse(src)
