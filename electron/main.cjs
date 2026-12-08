@@ -1,3 +1,4 @@
+import { createRequire } from 'module';
 const { app, BrowserWindow, ipcMain, dialog, Menu, shell } = require('electron')
 const path = require('node:path')
 const fs = require('node:fs')
@@ -163,3 +164,24 @@ else {
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow() })
 }
 app.on('window-all-closed', () => { if (watcher) clearInterval(watcher); if (process.platform !== 'darwin') app.quit() })
+
+/* gatesenman: version-check + online-update + copyright */
+try {
+  const __gsuRequire = createRequire(import.meta.url);
+  const __gsu = __gsuRequire("./gatesenmanUpdateBridge.cjs");
+  const __electron = __gsuRequire('electron');
+  const __pkg = __gsuRequire("../package.json");
+  __gsu.registerGatesenmanUpdates({
+    app: __electron.app,
+    Menu: __electron.Menu,
+    dialog: __electron.dialog,
+    shell: __electron.shell,
+    ipcMain: __electron.ipcMain,
+    owner: 'gatesenman',
+    repo: "yaml-studio",
+    productName: __pkg.productName || __pkg.name || "yaml-studio",
+  });
+} catch (e) {
+  console.warn('[gatesenman-update] bridge failed', e);
+}
+
